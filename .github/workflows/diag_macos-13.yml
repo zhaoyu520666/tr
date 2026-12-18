@@ -1,0 +1,8 @@
+name: Diag macos-13
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: macos-13
+    steps:
+      - run: echo "runner macos-13 works; arch=$(uname -m)"

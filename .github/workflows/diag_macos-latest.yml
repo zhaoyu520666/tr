@@ -1,0 +1,8 @@
+name: Diag macos-latest
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: macos-latest
+    steps:
+      - run: echo "runner macos-latest works; arch=$(uname -m)"
