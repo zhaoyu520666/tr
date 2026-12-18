@@ -1,0 +1,76 @@
+name: Build Triomi Iwara IPA
+
+# 手动触发：在 Actions 页面点 "Run workflow" 即可编译。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout 改版补丁仓库
+        uses: actions/checkout@v4
+        with:
+          path: patches
+
+      - name: Checkout 官方 Triomi 源码（固定版本）
+        uses: actions/checkout@v4
+        with:
+          repository: HyperionHXH/triomi
+          ref: 19554d6db74f8557308a06b94c89906bebc306e4
+          path: triomi
+
+      - name: 应用 WebView 补丁
+        run: |
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          cp patches/ios/Runner/AppDelegate.swift triomi/ios/Runner/AppDelegate.swift
+          cp patches/lib/core/platform/platform_channel.dart triomi/lib/core/platform/platform_channel.dart
+          cp patches/lib/core/source/js/js_runtime.dart triomi/lib/core/source/js/js_runtime.dart
+          cp patches/lib/core/source/js/js_source.dart triomi/lib/core/source/js/js_source.dart
+          cp patches/lib/core/source/js/runtime/flutter_js_runtime.dart triomi/lib/core/source/js/runtime/flutter_js_runtime.dart
+          cp patches/lib/core/source/js/runtime/js_worker_entrypoint.dart triomi/lib/core/source/js/runtime/js_worker_entrypoint.dart
+          cp patches/lib/core/source/js/runtime/process_js_runtime.dart triomi/lib/core/source/js/runtime/process_js_runtime.dart
+          cp patches/lib/core/source/js/runtime/js_runtime_factory_io.dart triomi/lib/core/source/js/runtime/js_runtime_factory_io.dart
+          echo "补丁已应用"
+
+      - name: 安装 Flutter 3.47.5
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: 安装 iOS 构建工具
+        run: |
+          flutter --version
+          sudo gem install cocoapods --no-document || true
+          pod --version || true
+
+      - name: 拉取依赖
+        working-directory: triomi
+        run: |
+          flutter pub get
+          # 若项目使用 Podfile，安装 pod；否则 Flutter 使用 SPM 自动处理
+          if [ -f ios/Podfile ]; then
+            cd ios && pod install --repo-update
+          fi
+
+      - name: 编译 IPA（无签名）
+        working-directory: triomi
+        run: |
+          flutter build ipa --no-codesign --release
+
+      - name: 打包 Iwara 规则
+        run: |
+          mkdir -p output
+          cp patches/assets/rules/iwara_triomi.json output/iwara_triomi.json
+          find triomi/build/ios/ipa -name "*.ipa" -exec cp {} output/ \;
+          ls -la output/
+
+      - name: 上传 IPA 与规则
+        uses: actions/upload-artifact@v4
+        with:
+          name: triomi-iwara-ipa
+          path: output/*
+          retention-days: 90
